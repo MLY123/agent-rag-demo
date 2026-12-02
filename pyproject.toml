@@ -1,0 +1,25 @@
+﻿[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-rag-demo"
+version = "0.1.0"
+description = "零依赖的 RAG + Agent Harness 演示：混合检索、引用溯源、工具边界、幂等写入、调用审计、人工复核、Recall@K 消融评测"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Meng Liuyang" }]
+keywords = ["rag", "agent", "llm", "bm25", "rrf", "evaluation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/MLY123/agent-rag-demo"
+
+[tool.setuptools]
+packages = ["agent_rag_demo"]
+
