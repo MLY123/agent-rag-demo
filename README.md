@@ -1,13 +1,20 @@
-﻿# agent-rag-demo
+# agent-rag-demo
 
 > 一个**零依赖、可直接运行**的 RAG + Agent Harness 演示工程：混合检索、引用溯源、工具边界、幂等写入、调用审计、人工复核闸门、Recall@K 消融评测。
 
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](#快速开始)
-[![Tests](https://img.shields.io/badge/tests-13%20passed-brightgreen.svg)](#测试)
+[![CI](https://github.com/MLY123/agent-rag-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/MLY123/agent-rag-demo/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-15%20passed-brightgreen.svg)](#测试)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ---
+
+<p align="center">
+  <img src="docs/architecture.png" alt="agent-rag-demo 架构图：AgentHarness、ToolRegistry、HybridRetriever 与 Recall@1 消融结果" width="100%">
+</p>
+
+> 上面的架构图对应仓库当前实现；设计取舍和生产化映射见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 这个项目想说明什么
 
@@ -32,19 +39,21 @@
 git clone https://github.com/MLY123/agent-rag-demo.git
 cd agent-rag-demo
 
-# 不需要 pip install，标准库即可运行
+# 不需要 pip install，标准库即可运行（Python 3.9+）
 python -m agent_rag_demo demo
 ```
 
-输出（真实运行结果）：
+输出（真实运行结果节选；时间戳、审计明细与部分工具轨迹略）：
 
 ```text
 ① 问答路径：检索 → 引用溯源
 [状态] DONE
 [回答] 储能变流器整机质保期为验收合格之日起 60 个月，电池簇质保 84 个月。…
 依据：《质保期限与范围》（doc_id=warranty）
+[引用] 质保期限与范围(warranty)、常见故障码对照(fault)、退换货流程(return)
 [轨迹]
    PLANNING       plan               query=质保期是多久
+   PLANNING       intent             qa
    ACTING         search_knowledge   质保期是多久
    OBSERVING      search_knowledge   ok=True
    ANSWERING      compose            top=warranty
@@ -59,11 +68,13 @@ python -m agent_rag_demo demo
 换货单属于写操作，需人工确认后才能创建。确认请调用 confirm()。
 
 [人工复核] 已挂起，执行 confirmed=True 后写入…
-[回答] 换货单已创建：RMA-SH-2026-3255（设备 PCS-SH-013）。
+[回答] 换货单已创建：RMA-SH-2026-9431（设备 PCS-SH-013）。
 
 [幂等验证] 再次确认同一请求：
-   换货单已创建：RMA-SH-2026-3255（设备 PCS-SH-013）。重复确认已复用同一单号。
+   换货单已创建：RMA-SH-2026-9431（设备 PCS-SH-013）。重复确认已复用同一单号。
 ```
+
+示例中的 RMA 编号由设备号经 SHA-256 确定性派生，在不同进程、不同机器上保持一致，便于复现和核对幂等重放。
 
 单条命令：
 
@@ -73,9 +84,23 @@ python -m agent_rag_demo return "工单 WO-2026-0001 设备 PCS-SH-013 要换货
 python -m agent_rag_demo eval
 ```
 
+### Docker
+
+```bash
+docker build -t agent-rag-demo .
+docker run --rm agent-rag-demo
+
+# 覆盖默认命令，跑评测或问答
+docker run --rm agent-rag-demo python -m agent_rag_demo eval
+docker run --rm agent-rag-demo python -m agent_rag_demo ask "F021 是什么故障"
+```
+
 ---
 
 ## 架构
+
+<details>
+<summary>展开查看文字版架构</summary>
 
 ```text
                    ┌──────────────────────────────────────────┐
@@ -106,6 +131,10 @@ python -m agent_rag_demo eval
                    └──────────────────────────────────────────┘
 ```
 
+</details>
+
+三层职责：`AgentHarness` 管理状态与人工闸门；`ToolRegistry` 统一收口读写事实的权限、幂等与审计；`HybridRetriever` 负责召回、融合、可见域过滤与引用。评测脚本独立于调用链，把「检索有没有变好」变成一条可重复执行的命令。
+
 ---
 
 ## 评测结果（`python -m agent_rag_demo eval`）
@@ -134,11 +163,11 @@ python -m unittest discover -s tests -v
 ```
 
 ```text
-Ran 13 tests in 0.025s
+Ran 15 tests in 0.110s   # 耗时随环境变化
 OK
 ```
 
-覆盖：关键词召回 / 可见域过滤 / 幂等键稳定性 / 写操作重放 / 审计留痕 / 政策拦截 / 人工闸门未确认前不落库。
+覆盖：关键词召回 / 可见域过滤 / 幂等键稳定性 / 写操作重放 / 审计留痕 / 政策拦截 / 人工闸门未确认前不落库 / RMA 编号确定性 / 评测基线快照。CI 在 Python 3.9–3.13 上运行单测、评测与完整 Demo。
 
 ---
 
@@ -201,6 +230,10 @@ agent-rag-demo/
 │   └── __main__.py     # CLI
 ├── tests/
 │   └── test_agent_rag_demo.py
+├── docs/
+│   ├── architecture.png
+│   └── DESIGN.md
+├── .github/workflows/ci.yml
 ├── Dockerfile
 ├── pyproject.toml
 └── README.md
@@ -211,4 +244,3 @@ agent-rag-demo/
 ## License
 
 MIT
-

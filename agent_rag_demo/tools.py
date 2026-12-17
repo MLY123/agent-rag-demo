@@ -177,8 +177,11 @@ class ToolRegistry:
         }
 
     def _create_return_order(self, order_id, device_id, reason):
+        # 由设备号确定性派生，避免 Python 进程级 hash 随机化导致示例编号漂移。
+        digest = hashlib.sha256(device_id.encode("utf-8")).hexdigest()[:8]
+        serial = 1000 + int(digest, 16) % 9000
         return {
-            "rma_no": f"RMA-SH-2026-{abs(hash(device_id)) % 9000 + 1000}",
+            "rma_no": f"RMA-SH-2026-{serial}",
             "order_id": order_id,
             "device_id": device_id,
             "reason": reason,

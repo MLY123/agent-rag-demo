@@ -11,6 +11,7 @@ from agent_rag_demo import (  # noqa: E402
     DOCS, HybridRetriever, ToolRegistry, WriteLedger,
     AgentHarness, State,
 )
+from agent_rag_demo.evaluate import run_ablation  # noqa: E402
 
 
 class TestRetrieval(unittest.TestCase):
@@ -71,6 +72,19 @@ class TestIdempotency(unittest.TestCase):
         k2 = WriteLedger.make_key("t", {"b": 2, "a": 1})
         self.assertEqual(k1, k2)  # 参数顺序不影响幂等键
 
+    def test_return_number_is_stable_across_registries(self):
+        args = {
+            "order_id": "WO-2026-0001",
+            "device_id": "PCS-SH-013",
+            "reason": "同一故障重复维修 2 次未解决",
+        }
+        first = ToolRegistry(HybridRetriever(DOCS)).execute("create_return_order", args)
+        second = ToolRegistry(HybridRetriever(DOCS)).execute("create_return_order", args)
+        # 编号由 SHA-256 派生，跨进程、跨机器都是同一个值，便于复现与验证重放。
+        self.assertEqual(first.data["rma_no"], "RMA-SH-2026-9431")
+        self.assertEqual(second.data["rma_no"], "RMA-SH-2026-9431")
+        self.assertFalse(second.replayed)  # 新注册表：同一编号但不是缓存重放
+
 
 class TestHarness(unittest.TestCase):
     def setUp(self):
@@ -101,6 +115,18 @@ class TestHarness(unittest.TestCase):
         self.assertEqual(run.state, State.DONE)
         self.assertIn("RMA-", run.answer)
         self.assertEqual(len(self.reg.ledger), 1)
+
+
+class TestEvaluation(unittest.TestCase):
+    def test_ablation_matches_documented_results(self):
+        """README 的评测表可以一键复现；改动检索逻辑时这里会先失败。"""
+        report = run_ablation()
+        self.assertEqual(report["n_qa"], 20)
+        self.assertEqual(report["n_docs"], 8)
+        rows = {row["key"]: row for row in report["rows"]}
+        self.assertEqual((rows["bm25"]["R@1"], rows["dense"]["R@1"]), (95.0, 65.0))
+        self.assertEqual((rows["rrf"]["R@1"], rows["rrf_w"]["R@1"]), (85.0, 95.0))
+        self.assertEqual(rows["rrf_w"]["R@5"], 100.0)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@
 - evaluate   Recall@K 消融评测
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .corpus import DOCS, QA_SET
 from .retrieval import BM25, HashingEmbedder, HybridRetriever
